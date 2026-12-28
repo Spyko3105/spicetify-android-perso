@@ -1,18 +1,30 @@
-# Spicetify Android · Lecture et file
+# Spicetify Android · Lecture et paroles
 
-**[Télécharger le module Spicetify 1.5.2](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.2/Spicetify-Lecture-1.5.2.mpp)** · [Guide illustré](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.2/Guide-Lecture-1.5.2.html) · [Toutes les versions](https://github.com/nabox31/spicetify-android-perso/releases)
+**[Télécharger le module Spicetify 1.5.4](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Spicetify-Lecture-1.5.4.mpp)** · [Guide illustré](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Guide-Lecture-1.5.4.html) · [Toutes les versions](https://github.com/nabox31/spicetify-android-perso/releases)
 
-Édition personnelle pour Android ARM64, basée sur Spotify 9.2.4.2644 et le [portage communautaire Spicetify avec Adblockify 1.5.1](https://github.com/Seregaosm66pon/morphe-patches-adblockify/releases/tag/v1.5.1). Le numéro 1.5.2 désigne cette édition indépendante de Spotify et de Spicetify.
+Édition personnelle pour Android ARM64, basée sur Spotify 9.2.4.2644 et le [portage communautaire Spicetify avec Adblockify 1.5.1](https://github.com/Seregaosm66pon/morphe-patches-adblockify/releases/tag/v1.5.1). Le numéro 1.5.4 désigne cette édition indépendante de Spotify et de Spicetify.
 
 **Ce module n’active pas Spotify Premium.** Le masquage de l’onglet agit uniquement sur la navigation. L’accès aux fonctions du catalogue dépend de Spotify.
 
 ## Installer le module
 
-Le fichier MPP s’utilise avec un outil de patch compatible. Il ne s’installe pas comme un APK. [Voir les versions compatibles et les six options à sélectionner](COMPILATION.md). Cette publication contient le module libre et son guide. Elle ne contient pas l’application Spotify.
+Le fichier MPP s’utilise avec un outil de patch compatible. Il ne s’installe pas comme un APK. [Voir les versions compatibles et les sept options à sélectionner](COMPILATION.md). Cette publication contient le module libre et son guide. Elle ne contient pas l’application Spotify.
 
 Une installation Android ne peut remplacer une application existante que si leurs signatures correspondent. Une désinstallation efface les données locales et les téléchargements. Vérifie tes sauvegardes et tes accès avant toute modification.
 
+## Paroles synchronisées
+
+Ouvre **Spicetify → Paroles synchronisées**, ou maintiens le bouton aléatoire du lecteur puis choisis **Paroles synchronisées**. Le nouveau raccourci prend la place du bouton de paroles lorsque Spotify expose un bouton Android reconnu. L’écran reste accessible via Spicetify si la vue native n’est pas reconnue. Désactive **Remplacer le bouton Paroles** dans les options de l’extension pour garder le bouton d’origine.
+
+- Au premier usage, touche **LRCLIB → Activer** si tu souhaites rechercher les paroles en ligne. Lorsque le panneau est ouvert, le titre, l’artiste, le nom de l’album et la durée sont envoyés à [LRCLIB](https://lrclib.net/docs). La recherche dépend de la disponibilité des textes dans ce catalogue. Un texte sans horodatage reste fixe.
+- **Importer** associe un fichier synchronisé LRC ou TTML en UTF-8 au titre en cours sur cet appareil. La copie locale passe avant la recherche en ligne. Les fichiers TTML avec syllabes peuvent s’afficher mot par mot. Les chœurs, la romanisation et les traductions ne sont pas pris en charge.
+- Touche une ligne pour accéder au passage si Spotify autorise le déplacement. Ajuste le décalage par titre avec les boutons de 0,25 seconde. Un appui long au centre remet le décalage à zéro.
+
+Cette extension Android lit notamment les TTML utilisés par [Spicy Lyrics sur ordinateur](https://github.com/Spikerko/spicy-lyrics). Elle n’utilise pas le service privé du projet. Les [conditions de Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics/blob/main/docs/terms.md) encadrent séparément l’accès à leur base.
+
 ## Contrôler la lecture
+
+**Position précise** ajoute **Lire maintenant** au menu Spicetify d’un titre et un raccourci par appui long sur le bouton aléatoire. Le panneau propose des sauts de 15 secondes et une saisie des minutes et des secondes. Désactive **Accès rapide** dans les réglages de Position précise pour retrouver le geste Shuffle+.
 
 Ouvre **Profil → Paramètres et confidentialité → Spicetify → Lecture et file**. Shuffle+ et Play Next sont actifs par défaut. Les choix déjà enregistrés sont conservés.
 
@@ -34,16 +46,16 @@ Spotify peut refuser la recherche dans un morceau, la [lecture dans un ordre cho
 
 ## Adblockify et personnalisation
 
-Les thèmes, raccourcis et filtres visuels sont conservés. Les thèmes nécessitent Android 11 ou plus récent. Pour activer le [portage d’Adblockify de rxri](https://github.com/rxri/spicetify-extensions#adblockify), ouvre **Spicetify → Extensions → Spicetify Marketplace → Extensions**, puis recherche **adblockify** et active-le. Le réglage est désactivé lors d’une première installation. [Guide d’activation](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.1/Guide-Adblockify.html)
+Les thèmes, raccourcis et filtres visuels sont conservés. Les thèmes nécessitent Android 11 ou plus récent. Pour régler le [portage d’Adblockify de rxri](https://github.com/rxri/spicetify-extensions#adblockify), ouvre **Spicetify → Extensions → Spicetify Marketplace → Extensions**, puis recherche **adblockify**. Il est actif par défaut, sauf si un choix antérieur est enregistré. La tentative de saut est facultative. Le filtre expérimental **Spicetify → Ads → Block ad slot requests** peut être coupé si la lecture se comporte mal. [Guide d’activation](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.1/Guide-Adblockify.html)
 
 Après activation, la mise en sourdine peut affecter le volume multimédia d’autres applications. Les annonces peuvent durer jusqu’au bout. Les deux filtres visuels de **Spicetify → Ads** restent actifs par défaut.
 
 ## Vérifications et sources
 
-Testé sur émulateur Android 16 sans compte. L’installation par-dessus la 1.5.1, le masquage de l’onglet dans les réglages, l’import de deux fichiers silencieux, la lecture sans réseau, la barre locale, le passage au titre suivant et le réordonnancement ont été vérifiés. Les actions de file, les refus de commande et les annonces ont été testés sur des données simulées. La lecture en ligne et la navigation d’un compte connecté restent à confirmer.
+Sur émulateur Android 16 sans compte, la signature et l’installation par-dessus la version précédente ont été vérifiées. Les tests avec lecteur simulé couvrent la barre de position, les sauts, le refus de commande, l’import d’un TTML de démonstration, la synchronisation, le choix d’un résultat LRCLIB simulé et la remise du son après annonce ou déconnexion. Les services réels de lecture et les variantes du bouton natif sur un compte connecté restent à confirmer.
 
 SHA-256 du module MPP  
-`cd4fab94ba8c6872b39bd6269f0c6b0f5c0af7dc277c5c6dc6c2a80ea6f7d43b`
+`d67f779abe0510b07859f2836a5ff896e90d1ecd7ef538ca1f5612ba3967334f`
 
 [Modifications et compilation](COMPILATION.md) · [Source de base](https://github.com/Seregaosm66pon/morphe-patches-adblockify/tree/f619446144146775001df8cb93b8572404dff3b1) · [Spicetify Android](https://github.com/spicetify/morphe-patches) · [Crédits](THIRD_PARTY_NOTICES.md)
 
