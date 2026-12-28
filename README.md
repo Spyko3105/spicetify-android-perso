@@ -1,16 +1,25 @@
 # Spicetify Android · Lecture et paroles
 
-**[Télécharger le module Spicetify 1.5.4](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Spicetify-Lecture-1.5.4.mpp)** · [Guide illustré](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Guide-Lecture-1.5.4.html) · [Toutes les versions](https://github.com/nabox31/spicetify-android-perso/releases)
+**[Télécharger l’APK 1.5.4](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Spotify-Spicetify-Adblockify-1.5.4.apk)** · [Nouveautés](https://github.com/nabox31/spicetify-android-perso/releases/tag/v1.5.4) · [Guide illustré](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Guide-Lecture-1.5.4.html) · [Toutes les versions](https://github.com/nabox31/spicetify-android-perso/releases)
 
 Édition personnelle pour Android ARM64, basée sur Spotify 9.2.4.2644 et le [portage communautaire Spicetify avec Adblockify 1.5.1](https://github.com/Seregaosm66pon/morphe-patches-adblockify/releases/tag/v1.5.1). Le numéro 1.5.4 désigne cette édition indépendante de Spotify et de Spicetify.
 
-**Ce module n’active pas Spotify Premium.** Le masquage de l’onglet agit uniquement sur la navigation. L’accès aux fonctions du catalogue dépend de Spotify.
+**Cette version n’active pas Spotify Premium.** Le masquage de l’onglet agit uniquement sur la navigation. L’accès aux fonctions du catalogue dépend de Spotify.
 
-## Installer le module
+## Installer l’APK
 
-Le fichier MPP s’utilise avec un outil de patch compatible. Il ne s’installe pas comme un APK. [Voir les versions compatibles et les sept options à sélectionner](COMPILATION.md). Cette publication contient le module libre et son guide. Elle ne contient pas l’application Spotify.
+1. Sur Android ARM64, télécharge [Spotify-Spicetify-Adblockify-1.5.4.apk](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Spotify-Spicetify-Adblockify-1.5.4.apk) (162,1 Mo).
+2. Ouvre l’APK et choisis **Mettre à jour** si une version de cette édition signée avec la même clé est déjà installée. Garde l’application installée pour conserver tes réglages.
 
-Une installation Android ne peut remplacer une application existante que si leurs signatures correspondent. Une désinstallation efface les données locales et les téléchargements. Vérifie tes sauvegardes et tes accès avant toute modification.
+L’application du Play Store utilise une autre signature. Une désinstallation efface les données locales et les téléchargements. Vérifie tes sauvegardes et tes accès avant toute modification.
+
+## Nouveautés de la 1.5.4
+
+- Position précise permet de sauter de 15 secondes ou de saisir les minutes et les secondes. Maintiens le bouton aléatoire du lecteur pour y accéder.
+- Les paroles synchronisées suivent la lecture. Recherche facultative via LRCLIB et import de fichiers TTML ou LRC.
+- Adblockify est actif par défaut, sauf choix antérieur. Le module rétablit le son après une déconnexion du lecteur pendant une annonce.
+
+Chaque [publication](https://github.com/nabox31/spicetify-android-perso/releases) à partir de la 1.5.4 contient l’APK et ses nouveautés en français. Pour compiler toi-même, le [module MPP](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.4/Spicetify-Lecture-1.5.4.mpp) et les [instructions de compilation](COMPILATION.md) sont disponibles séparément.
 
 ## Paroles synchronisées
 
@@ -53,6 +62,9 @@ Après activation, la mise en sourdine peut affecter le volume multimédia d’a
 ## Vérifications et sources
 
 Sur émulateur Android 16 sans compte, la signature et l’installation par-dessus la version précédente ont été vérifiées. Les tests avec lecteur simulé couvrent la barre de position, les sauts, le refus de commande, l’import d’un TTML de démonstration, la synchronisation, le choix d’un résultat LRCLIB simulé et la remise du son après annonce ou déconnexion. Les services réels de lecture et les variantes du bouton natif sur un compte connecté restent à confirmer.
+
+SHA-256 de l’APK  
+`3d8c14175771e3c4f1f85aab2d74f9c39648515a22a1ed54ca01b50fe5a19031`
 
 SHA-256 du module MPP  
 `d67f779abe0510b07859f2836a5ff896e90d1ecd7ef538ca1f5612ba3967334f`
