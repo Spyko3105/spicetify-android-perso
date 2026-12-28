@@ -1,36 +1,50 @@
-# Spicetify Android avec Adblockify
+# Spicetify Android · Lecture et file
 
-**[Télécharger l’APK 1.5.1](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.1/Spotify-Spicetify-Adblockify-1.5.1.apk)** · [Guide illustré](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.1/Guide-Adblockify.html) · [Toutes les versions](https://github.com/nabox31/spicetify-android-perso/releases)
+**[Télécharger le module Spicetify 1.5.2](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.2/Spicetify-Lecture-1.5.2.mpp)** · [Guide illustré](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.2/Guide-Lecture-1.5.2.html) · [Toutes les versions](https://github.com/nabox31/spicetify-android-perso/releases)
 
-Spotify 9.2.4.2644 pour Android ARM64, avec les thèmes, les raccourcis et les extensions de Spicetify Android. Cette édition utilise le [portage communautaire 1.5.1](https://github.com/Seregaosm66pon/morphe-patches-adblockify/releases/tag/v1.5.1) d’[Adblockify de rxri](https://github.com/rxri/spicetify-extensions#adblockify). Elle est indépendante de Spotify. Les thèmes nécessitent Android 11 ou plus récent.
+Édition personnelle pour Android ARM64, basée sur Spotify 9.2.4.2644 et le [portage communautaire Spicetify avec Adblockify 1.5.1](https://github.com/Seregaosm66pon/morphe-patches-adblockify/releases/tag/v1.5.1). Le numéro 1.5.2 désigne cette édition indépendante de Spotify et de Spicetify.
 
-## Installer
+**Ce module n’active pas Spotify Premium.** Le masquage de l’onglet agit uniquement sur la navigation. L’accès aux fonctions du catalogue dépend de Spotify.
 
-- **Depuis la version 1.4.0 de ce dépôt**, ouvre le nouvel APK et choisis **Mettre à jour** sans désinstaller. Les deux APK ont la même signature.
-- **Depuis Spotify du Play Store**, vérifie tes accès et la synchronisation de tes playlists avant de retirer l’application officielle. Les signatures sont différentes. La désinstallation supprime les données locales et les titres téléchargés hors ligne.
+## Installer le module
 
-## Activer Adblockify
+Le fichier MPP s’utilise avec un outil de patch compatible. Il ne s’installe pas comme un APK. [Voir les versions compatibles et les six options à sélectionner](COMPILATION.md). Cette publication contient le module libre et son guide. Elle ne contient pas l’application Spotify.
 
-1. Dans Spotify, ouvre **Profil → Paramètres et confidentialité → Spicetify**.
-2. Choisis **Extensions → Spicetify Marketplace → Extensions**.
-3. Recherche **adblockify** et active l’interrupteur. Il est désactivé au départ.
-4. Retourne dans **Spicetify → Extensions → adblockify** pour régler les options.
+Une installation Android ne peut remplacer une application existante que si leurs signatures correspondent. Une désinstallation efface les données locales et les téléchargements. Vérifie tes sauvegardes et tes accès avant toute modification.
 
-| Réglage | État initial | Effet attendu |
-| --- | --- | --- |
-| Mute audio ads | Actif une fois l’extension activée | Coupe le volume multimédia du téléphone pendant les annonces détectées. Cela peut affecter d’autres applications. |
-| Try skipping ads | Désactivé | Tente de passer une annonce. Spotify peut refuser. |
-| Spicetify → Ads | Deux filtres actifs | Masque certaines publicités visuelles de l’accueil, de la navigation et du lecteur. |
+## Contrôler la lecture
 
-Les annonces peuvent durer jusqu’au bout, même en sourdine. Les extensions marquées **Desktop only** restent réservées au client pour ordinateur.
+Ouvre **Profil → Paramètres et confidentialité → Spicetify → Lecture et file**. Shuffle+ et Play Next sont actifs par défaut. Les choix déjà enregistrés sont conservés.
 
-## Vérifications
-
-Sur émulateur Android 16, la mise à jour par-dessus la 1.4.0 a réussi. Le réglage du Marketplace a persisté après relance. Avec une annonce simulée et un contrôleur de volume de test, la mise en sourdine, le rétablissement du son et le respect d’un volume déjà coupé ont été vérifiés. Sans compte connecté, le lecteur et Cosmos renvoyaient une erreur 404. La lecture et les annonces réelles restent à tester.
-
-| Élément | SHA-256 |
+| Action | Utilisation |
 | --- | --- |
-| APK 1.5.1 | `de41b321ec6eb97b6b10e74ad049ff9435784677ad97ace532156246e953ddfe` |
-| Certificat de signature | `654a20669abfa52c9662d96a0946545a9c36f651bdfd2d38409f547b9b3e25cc` |
+| Changer l’ordre de lecture | Sur une playlist, ouvre **⋯ → Spicetify → Lire dans l’ordre** ou **Mélanger cette playlist**. Dans le panneau, **Dans l’ordre** et **Aléatoire** relancent la liste ou l’album en cours depuis le début. |
+| Avancer ou reculer | Lance un titre, puis touche la barre de **Lecture et file** ou fais glisser son curseur. Elle reste grisée si la position ne peut pas être modifiée. |
+| Préparer les prochains titres | Sur un titre, choisis **⋯ → Spicetify → Ajouter à ma file**. Utilise **↑**, **↓**, **Retirer** et **Mélanger la liste**. Pour un seul titre, **Écouter juste après** l’envoie directement. |
+| Envoyer la sélection | **Écouter après le titre en cours** insère la sélection en tête de la file Spotify. **Copier la suite depuis Spotify** prépare une copie de 100 titres maximum. L’envoi conserve la file existante et peut créer des doublons. |
+| Masquer Premium | **Spicetify → Home and navigation → Hide Premium tab** est coché par défaut. Pour réafficher l’onglet, décoche-le et relance l’application. |
 
-[Spicetify Android](https://github.com/spicetify/morphe-patches) · [Source du portage](https://github.com/Seregaosm66pon/morphe-patches-adblockify/tree/v1.5.1) · [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop/releases/tag/v2.9.0)
+Spotify peut refuser la recherche dans un morceau, la [lecture dans un ordre choisi](https://support.spotify.com/fr/article/shuffle-play/) ou la [modification de la file](https://support.spotify.com/fr/article/play-queue/) selon le compte et le contenu. Cette édition ne change pas l’abonnement ni la barre d’origine.
+
+## Écouter hors connexion
+
+**Catalogue Spotify.** Avec Premium, télécharge une playlist ou un album en appuyant sur **Télécharger** dans Spotify. Pour un titre seul, ajoute-le à une playlist. Sans abonnement, seuls les podcasts sont téléchargeables selon [l’aide Spotify](https://support.spotify.com/fr/article/listen-offline/).
+
+**Fichiers personnels.** Dans **Lecture et file → Hors connexion**, touche **Importer des fichiers audio**. Le sélecteur Android permet de choisir des fichiers sur l’appareil ou dans un fournisseur cloud disponible. Les copies sont privées à l’application sur cet appareil. Les listes sont conservées sur l’appareil, sans séparation par compte Spotify. Jusqu’à 20 fichiers par import, 256 Mo par fichier et 100 éléments par liste. Fermer le panneau ou changer d’onglet arrête le lecteur local. **Retirer** efface uniquement la copie. Les originaux restent à leur emplacement.
+
+## Adblockify et personnalisation
+
+Les thèmes, raccourcis et filtres visuels sont conservés. Les thèmes nécessitent Android 11 ou plus récent. Pour activer le [portage d’Adblockify de rxri](https://github.com/rxri/spicetify-extensions#adblockify), ouvre **Spicetify → Extensions → Spicetify Marketplace → Extensions**, puis recherche **adblockify** et active-le. Le réglage est désactivé lors d’une première installation. [Guide d’activation](https://github.com/nabox31/spicetify-android-perso/releases/download/v1.5.1/Guide-Adblockify.html)
+
+Après activation, la mise en sourdine peut affecter le volume multimédia d’autres applications. Les annonces peuvent durer jusqu’au bout. Les deux filtres visuels de **Spicetify → Ads** restent actifs par défaut.
+
+## Vérifications et sources
+
+Testé sur émulateur Android 16 sans compte. L’installation par-dessus la 1.5.1, le masquage de l’onglet dans les réglages, l’import de deux fichiers silencieux, la lecture sans réseau, la barre locale, le passage au titre suivant et le réordonnancement ont été vérifiés. Les actions de file, les refus de commande et les annonces ont été testés sur des données simulées. La lecture en ligne et la navigation d’un compte connecté restent à confirmer.
+
+SHA-256 du module MPP  
+`cd4fab94ba8c6872b39bd6269f0c6b0f5c0af7dc277c5c6dc6c2a80ea6f7d43b`
+
+[Modifications et compilation](COMPILATION.md) · [Source de base](https://github.com/Seregaosm66pon/morphe-patches-adblockify/tree/f619446144146775001df8cb93b8572404dff3b1) · [Spicetify Android](https://github.com/spicetify/morphe-patches) · [Crédits](THIRD_PARTY_NOTICES.md)
+
+Les modifications de l’extension sont sous [GPL v3](LICENSE) avec la [notice du projet d’origine](NOTICE). Spotify et les contenus du catalogue restent la propriété de leurs ayants droit.

@@ -1,0 +1,861 @@
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Esperanto.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Esperanto.java
+index 6ce175e900550953a54977e74ad5bf8a9c3a565e..08306f4c25783e330632a726cf99eaaee30a9a86 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Esperanto.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Esperanto.java
+@@ -88,6 +88,7 @@ final class Esperanto {
+     /** A song after the playing one: its uri, and its length in ms or 0 when the state gives none. */
+     static final class QueuedTrack {
+         String uri;
++        String title;
+         long duration;
+     }
+ 
+@@ -192,6 +193,7 @@ final class Esperanto {
+                 else if (track.field() == 3) readMetadataEntry(track.message(), metadata);
+                 else track.skip();
+             }
++            queued.title = metadata.get("title");
+             String duration = metadata.get("duration");
+             if (duration != null && duration.matches("\\d{1,12}")) queued.duration = Long.parseLong(duration);
+         }
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ExtensionMenus.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ExtensionMenus.java
+index 116c60132bfe75fe2e9dd206fffed18808d0a04f..49042ec6769e340686a4aa9759cde40876e69a61 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ExtensionMenus.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ExtensionMenus.java
+@@ -42,7 +42,7 @@ public final class ExtensionMenus {
+     /** The one item for the ports' actions. MenuBridge gives it the tune icon by this id. */
+     private static final String MORE = "more";
+     private static final String MORE_TITLE = "Spicetify";
+-    private static final String SHUFFLE_TITLE = "Shuffle+ this playlist";
++    private static final String SHUFFLE_TITLE = "Mélanger cette playlist";
+     private static final String TRACK_METADATA = "trackMetadata_";
+     private static final String ARTIST_METADATA = "artistMetadata_";
+     /** What the latest menus called their items: uri to {name, first artist or null}. Guarded by itself. */
+@@ -141,7 +141,7 @@ public final class ExtensionMenus {
+             if (!uri.startsWith("spotify:playlist:") && !Esperanto.isLikedSongs(uri)) return null;
+             if (!playlistActions(context, uri).isEmpty()) return new String[] {MORE, MORE_TITLE};
+             if (!Extensions.isOn(context, Extensions.SHUFFLE_PLUS)) return null;
+-            return new String[] {SHUFFLE_PLAYLIST, SHUFFLE_TITLE};
++            return new String[] {MORE, MORE_TITLE};
+         } catch (Throwable e) {
+             Log.w("Spicetify", "Couldn't make the playlist menu item", e);
+             return null;
+@@ -164,6 +164,7 @@ public final class ExtensionMenus {
+                 // The menu takes one item, so Shuffle+ moves into the sheet beside the ports' actions.
+                 List<Port.Action> actions = new ArrayList<>();
+                 if (Extensions.isOn(context, Extensions.SHUFFLE_PLUS)) {
++                    actions.add(new Port.Action("Lire dans l’ordre", activity -> ShufflePlus.ordered(context, list)));
+                     actions.add(new Port.Action(SHUFFLE_TITLE, activity -> ShufflePlus.shuffle(context, list)));
+                 }
+                 actions.addAll(playlistActions(context, list));
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Extensions.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Extensions.java
+index aacc0ce1ee03fd3a91b42d1d46ea543ddbf7de27..d83278570df6a59eac9522810722503840bcc8ea 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Extensions.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/Extensions.java
+@@ -166,7 +166,7 @@ public final class Extensions {
+ 
+     /** Whether the user turned extension {@code id} on; every extension starts off. */
+     public static boolean isOn(Context context, String id) {
+-        return preferences(context).getBoolean(id, false);
++        return preferences(context).getBoolean(id, SHUFFLE_PLUS.equals(id) || PlayNext.ID.equals(id));
+     }
+ 
+     /** Saves the switch, then tells the extension's listener. */
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/OfflineLibrary.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/OfflineLibrary.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..aaa23ba24553d87c012c94b24f4843368618a1d6
+--- /dev/null
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/OfflineLibrary.java
+@@ -0,0 +1,119 @@
++package app.spicetify.extension.spotify.extensions;
++
++import android.app.Activity;
++import android.app.Fragment;
++import android.app.FragmentManager;
++import android.content.ClipData;
++import android.content.Context;
++import android.content.Intent;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Handler;
++import android.os.Looper;
++import android.provider.OpenableColumns;
++import android.widget.Toast;
++import java.io.*;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.UUID;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Executor;
++
++/** Only copies audio explicitly selected in the Android document picker. */
++@SuppressWarnings("deprecation")
++public final class OfflineLibrary extends Fragment {
++    private static final String TAG = "spicetify.audio.picker";
++    private static final int PICK = 42;
++    private static final Executor IO = Executors.newSingleThreadExecutor();
++    private static final Handler MAIN = new Handler(Looper.getMainLooper());
++    private static final long LIMIT = 256L * 1024 * 1024;
++    public OfflineLibrary() {}
++
++    static void choose(Activity activity) {
++        try {
++            FragmentManager fm = activity.getFragmentManager();
++            OfflineLibrary picker = (OfflineLibrary)fm.findFragmentByTag(TAG);
++            if (picker == null) {
++                picker = new OfflineLibrary();
++                fm.beginTransaction().add(picker, TAG).commitNow();
++            }
++            picker.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
++                    .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*")
++                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
++                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PICK);
++        } catch (RuntimeException e) {
++            Toast.makeText(activity,"Impossible d’ouvrir le sélecteur de fichiers.",Toast.LENGTH_LONG).show();
++        }
++    }
++
++    @Override public void onActivityResult(int requestCode, int resultCode, Intent intent) {
++        super.onActivityResult(requestCode,resultCode,intent);
++        if (requestCode!=PICK || resultCode!=Activity.RESULT_OK || intent==null || getActivity()==null) return;
++        Context c = getActivity().getApplicationContext();
++        List<Uri> uris = new ArrayList<>();
++        ClipData clips = intent.getClipData();
++        if (clips==null) uris.add(intent.getData());
++        else for (int i=0;i<clips.getItemCount();i++) uris.add(clips.getItemAt(i).getUri());
++        int space = PlaybackPanel.MAX - PlaybackPanel.read(c,true).size();
++        if (uris.size()>space || uris.size()>20) {
++            Toast.makeText(c,"Sélectionne au plus "+Math.min(20,space)+" fichiers.",Toast.LENGTH_LONG).show();
++            return;
++        }
++        Toast.makeText(c,"Copie hors connexion en cours…",Toast.LENGTH_SHORT).show();
++        IO.execute(() -> {
++            List<PlaybackPanel.Item> copied = new ArrayList<>();
++            for (Uri uri : uris) {
++                if (uri==null || !"content".equals(uri.getScheme())) continue;
++                try { copied.add(copy(c,uri)); } catch (IOException | RuntimeException ignored) {}
++            }
++            MAIN.post(() -> {
++                List<PlaybackPanel.Item> list = PlaybackPanel.read(c,true);
++                int added=0;
++                for (PlaybackPanel.Item item : copied) {
++                    if (list.size()<PlaybackPanel.MAX) { list.add(item); added++; }
++                    else file(c,item.id).delete();
++                }
++                PlaybackPanel.save(c,true,list);
++                String msg = added+" sur "+uris.size()+" en local";
++                if (added<uris.size()) msg+=". Vérifie le format, la taille et l’espace libre.";
++                Toast.makeText(c,msg,Toast.LENGTH_LONG).show();
++            });
++        });
++    }
++
++    static File file(Context c, String id) {
++        if (!id.matches("[0-9a-f-]{36}")) throw new IllegalArgumentException("Invalid audio key");
++        return new File(c.getNoBackupFilesDir(),"spice-audio-"+id);
++    }
++
++    private static PlaybackPanel.Item copy(Context c, Uri uri) throws IOException {
++        String type = c.getContentResolver().getType(uri);
++        if (type==null || !type.startsWith("audio/")) throw new IOException("Not audio");
++        String name="Piste audio";
++        try (Cursor cursor=c.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
++            if (cursor!=null && cursor.moveToFirst() && !cursor.isNull(0)) name=cursor.getString(0);
++        }
++        String id = UUID.randomUUID().toString();
++        File dest=file(c,id);
++        boolean success=false;
++        try {
++            long length=0;
++            try (InputStream input=c.getContentResolver().openInputStream(uri);
++                 OutputStream out=new FileOutputStream(dest)) {
++                if (input==null) throw new IOException("Missing data");
++                byte[] bytes=new byte[65536];
++                int n;
++                while ((n=input.read(bytes))!=-1) {
++                    length+=n;
++                    if (length>LIMIT || dest.getUsableSpace()<32L*1024*1024) throw new IOException("Too large");
++                    out.write(bytes,0,n);
++                }
++            }
++            if (length==0) throw new IOException("Empty audio");
++            success=true;
++            return new PlaybackPanel.Item(id,name.substring(0,Math.min(160,name.length())));
++        } finally {
++            if (!success) dest.delete();
++        }
++    }
++}
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PersonalPlayer.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PersonalPlayer.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f86243f651db3c505250347a391fee029f025fe
+--- /dev/null
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PersonalPlayer.java
+@@ -0,0 +1,105 @@
++package app.spicetify.extension.spotify.extensions;
++
++import android.content.Context;
++import android.media.AudioAttributes;
++import android.media.AudioManager;
++import android.media.MediaPlayer;
++import java.io.IOException;
++import java.util.function.Consumer;
++
++/** Local-only player scoped to the visible panel. No foreground service or network source. */
++@SuppressWarnings("deprecation")
++final class PersonalPlayer {
++    private final Context app;
++    private final AudioManager audio;
++    private final Consumer<String> message, ended;
++    private final Runnable changed;
++    private MediaPlayer player;
++    private boolean ready;
++    private boolean focused;
++    String active;
++
++    PersonalPlayer(Context app, Consumer<String> message, Consumer<String> ended, Runnable changed) {
++        this.app=app;
++        this.message=message;
++        this.ended=ended;
++        this.changed=changed;
++        audio=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
++    }
++
++    private final AudioManager.OnAudioFocusChangeListener focus = value -> {
++        if (value<0) {
++            focused=false;
++            if (playing()) player.pause();
++            focusChanged();
++        }
++    };
++    private void focusChanged() { changed.run(); }
++
++    boolean playing() { return ready && player.isPlaying(); }
++    int length() { return ready ? player.getDuration() : 0; }
++    int position() { return ready ? player.getCurrentPosition() : 0; }
++    void seek(int ms) { if (ready) player.seekTo(ms); }
++
++    void toggle() {
++        if (!ready) return;
++        if (playing()) {
++            player.pause();
++            abandon();
++        } else {
++            focused=audio.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,
++                    AudioManager.AUDIOFOCUS_GAIN)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
++            if (focused) player.start();
++            else message.accept("Le téléphone refuse la lecture audio pour le moment.");
++        }
++        changed.run();
++    }
++
++    void play(String id) {
++        stop();
++        active=id;
++        MediaPlayer mp=new MediaPlayer();
++        player=mp;
++        try {
++            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
++                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
++            mp.setDataSource(OfflineLibrary.file(app,id).getAbsolutePath());
++            mp.setOnPreparedListener(p -> {
++                if (p!=player) return;
++                ready=true;
++                toggle();
++            });
++            mp.setOnCompletionListener(p -> {
++                if (p!=player) return;
++                stop();
++                ended.accept(id);
++            });
++            mp.setOnErrorListener((p,what,extra) -> {
++                if (p==player) fail();
++                return true;
++            });
++            mp.prepareAsync();
++        } catch (IOException | RuntimeException e) { fail(); }
++        changed.run();
++    }
++
++    private void fail() {
++        stop();
++        message.accept("Fichier indisponible ou format illisible.");
++        changed.run();
++    }
++    private void abandon() {
++        if (focused) audio.abandonAudioFocus(focus);
++        focused=false;
++    }
++    void stop() {
++        abandon();
++        ready=false;
++        active=null;
++        if (player!=null) {
++            MediaPlayer old=player;
++            player=null;
++            old.release();
++        }
++    }
++}
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlayNext.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlayNext.java
+index 33baf13e5886da4f8568b010f65f9e2865fc06e5..05f40bae5b6d07801e45678b6353ce4163dcedbb 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlayNext.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlayNext.java
+@@ -10,7 +10,7 @@ import java.util.List;
+  */
+ final class PlayNext extends Port {
+     static final String ID = "play_next";
+-    private static final String TITLE = "Play next";
++    private static final String TITLE = "Écouter juste après";
+     /** The bridge streams the player state only while something listens, and adding checks what it allows. */
+     private final PlayerBridge.StateListener keepAlive = state -> {};
+ 
+@@ -32,7 +32,15 @@ final class PlayNext extends Port {
+     @Override
+     List<Action> trackActions(String uri) {
+         if (!uri.startsWith("spotify:track:") && !uri.startsWith("spotify:local:")) return Collections.emptyList();
+-        return Collections.singletonList(new Action(TITLE, activity -> add(activity.getApplicationContext(), uri)));
++        return java.util.Arrays.asList(
++                new Action(TITLE, activity -> add(activity.getApplicationContext(), uri)),
++                new Action("Ajouter à ma file", activity -> PlaybackPanel.enqueue(activity, uri)),
++                new Action("Lecture et file", PlaybackPanel::open));
++    }
++
++    @Override
++    List<Action> playlistActions(String uri) {
++        return java.util.Collections.singletonList(new Action("Lecture et file", PlaybackPanel::open));
+     }
+ 
+     private static void add(Context app, String uri) {
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlaybackPanel.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlaybackPanel.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..71e858dc636bb6e4ed4acf79931bae9ec11b88eb
+--- /dev/null
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/PlaybackPanel.java
+@@ -0,0 +1,426 @@
++package app.spicetify.extension.spotify.extensions;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.content.res.ColorStateList;
++import android.graphics.Typeface;
++import android.graphics.drawable.GradientDrawable;
++import android.os.Handler;
++import android.os.Looper;
++import android.view.Gravity;
++import android.view.View;
++import android.widget.*;
++import app.spicetify.extension.spotify.settings.SpicetifySettingsScreen;
++import app.spicetify.extension.spotify.settings.SpotifyStyle;
++import java.util.*;
++import org.json.JSONArray;
++import org.json.JSONException;
++
++/** Personal playback controls for the Android Spicetify port. Spotify remains authoritative. */
++public final class PlaybackPanel {
++    static final int MAX=100;
++    private static final String QUEUE="selection", FILES="files";
++    private final Activity host;
++    private final Context c;
++    private final SharedPreferences prefs;
++    private final LinearLayout root;
++    private final Handler main=new Handler(Looper.getMainLooper());
++    private final PersonalPlayer player;
++    private final PlayerBridge.StateListener listener=state -> {};
++    private final SharedPreferences.OnSharedPreferenceChangeListener observer=(sp,key) -> refreshList(key);
++    private boolean local, dragging, sending, attached;
++    private List<Item> list, original;
++    private LinearLayout rows;
++    private TextView title, time, note, pause;
++    private SeekBar bar;
++    private String dragId;
++    private byte[] dragPlayback;
++    private long length;
++    private final Runnable clock=new Runnable() {
++        public void run() {
++            if (!attached) return;
++            update();
++            main.postDelayed(this,500);
++        }
++    };
++
++    static final class Item {
++        final String id, name;
++        Item(String id,String name) {this.id=id;this.name=name;}
++    }
++
++    private static SharedPreferences prefs(Context c) {
++        return c.getSharedPreferences("spicetify_personal_playback",Context.MODE_PRIVATE);
++    }
++    static List<Item> read(Context c,boolean local) {
++        List<Item> result=new ArrayList<>();
++        try {
++            JSONArray a=new JSONArray(prefs(c).getString(local?FILES:QUEUE,"[]"));
++            for (int i=0;i<Math.min(MAX,a.length());i++) {
++                JSONArray pair=a.getJSONArray(i);
++                String id=pair.getString(0);
++                if (local ? id.matches("[0-9a-f-]{36}") : song(id)) result.add(new Item(id,pair.getString(1)));
++            }
++        } catch (JSONException ignored) {}
++        return result;
++    }
++    static void save(Context c,boolean local,List<Item> items) {
++        JSONArray array=new JSONArray();
++        for (Item item:items) array.put(new JSONArray().put(item.id).put(item.name));
++        prefs(c).edit().putString(local?FILES:QUEUE,array.toString()).apply();
++    }
++    static boolean song(String id) {
++        return id!=null && (id.startsWith("spotify:track:") || id.startsWith("spotify:local:"));
++    }
++    static void open(Activity activity) {
++        SpicetifySettingsScreen.open(activity,"lecture");
++    }
++    static void enqueue(Activity activity,String uri) {
++        List<Item> items=read(activity,false);
++        if (!song(uri) || items.size()>=MAX) {
++            Toast.makeText(activity,"Limite de 100 titres.",Toast.LENGTH_SHORT).show();
++            return;
++        }
++        String[] parts=ExtensionMenus.label(uri);
++        String label=parts[0]+(parts[1]==null?"":" · "+parts[1]);
++        items.add(new Item(uri,label));
++        save(activity,false,items);
++        Toast.makeText(activity,"Ajouté en position "+items.size(),Toast.LENGTH_SHORT).show();
++    }
++
++    public PlaybackPanel(Activity host, LinearLayout root) {
++        this.host=host;
++        this.root=root;
++        c=root.getContext();
++        prefs=prefs(c);
++        player=new PersonalPlayer(c.getApplicationContext(),this::tell,this::next,this::update);
++        root.setPadding(dp(16),dp(10),dp(16),dp(28));
++        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
++            public void onViewAttachedToWindow(View v) {
++                attached=true;
++                PlayerBridge.addStateListener(listener);
++                prefs.registerOnSharedPreferenceChangeListener(observer);
++                clock.run();
++            }
++            public void onViewDetachedFromWindow(View v) {
++                attached=false;
++                main.removeCallbacksAndMessages(null);
++                player.stop();
++                prefs.unregisterOnSharedPreferenceChangeListener(observer);
++                PlayerBridge.removeStateListener(listener);
++            }
++        });
++        draw(false);
++    }
++    private void refreshList(String key) {
++        if ((local?FILES:QUEUE).equals(key)) {
++            list=read(c,local);
++            if (original!=null && original.size()!=list.size()) original=null;
++            render();
++        }
++    }
++    private void tell(String text) {
++        if (attached) Toast.makeText(c,text,Toast.LENGTH_LONG).show();
++    }
++    private int dp(int n) {return Math.round(n*c.getResources().getDisplayMetrics().density);}
++    private LinearLayout line(LinearLayout parent) {
++        LinearLayout row=new LinearLayout(c);
++        row.setGravity(Gravity.CENTER_VERTICAL);
++        parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
++        return row;
++    }
++    private TextView text(LinearLayout parent,String value,int size,boolean bold) {
++        TextView v=new TextView(c);
++        v.setText(value);
++        v.setTextSize(size);
++        v.setTextColor(SpotifyStyle.onColor(SpotifyStyle.background()));
++        if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
++        else v.setAlpha(.8f);
++        v.setPadding(0,dp(bold?12:5),0,dp(6));
++        parent.addView(v,new LinearLayout.LayoutParams(-1,-2));
++        return v;
++    }
++    private TextView button(LinearLayout parent,String name,boolean primary,Runnable action) {
++        TextView v=new TextView(c);
++        v.setText(name);
++        v.setTextSize(14);
++        v.setTypeface(Typeface.DEFAULT_BOLD);
++        v.setGravity(Gravity.CENTER);
++        v.setPadding(dp(4),dp(7),dp(4),dp(7));
++        v.setMinHeight(dp(46));
++        int color=primary?SpotifyStyle.accent():SpotifyStyle.surface();
++        GradientDrawable bg=new GradientDrawable();
++        bg.setColor(color);
++        bg.setCornerRadius(dp(24));
++        v.setBackground(new android.graphics.drawable.RippleDrawable(
++                ColorStateList.valueOf(0x33ffffff),bg,null));
++        v.setTextColor(SpotifyStyle.onColor(color));
++        v.setOnClickListener(t -> action.run());
++        v.setFocusable(true);
++        boolean horizontal=parent.getOrientation()==LinearLayout.HORIZONTAL;
++        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(horizontal?0:-1,-2,horizontal?1:0);
++        lp.setMargins(dp(2),dp(5),dp(2),dp(5));
++        parent.addView(v,lp);
++        return v;
++    }
++    private void draw(boolean offline) {
++        if (local && !offline) player.stop();
++        local=offline;
++        original=null;
++        dragging=false;
++        root.removeAllViews();
++        LinearLayout tabs=line(root);
++        button(tabs,"Spotify",!local,()->{if(local)draw(false);});
++        button(tabs,"Hors connexion",local,()->{if(!local)draw(true);});
++        title=text(root,"",19,true);
++        title.setMaxLines(2);
++        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
++        bar=new SeekBar(c);
++        bar.setMax(10000);
++        bar.setContentDescription("Position dans le titre");
++        bar.setProgressTintList(ColorStateList.valueOf(SpotifyStyle.accent()));
++        bar.setThumbTintList(ColorStateList.valueOf(SpotifyStyle.accent()));
++        root.addView(bar,new LinearLayout.LayoutParams(-1,dp(44)));
++        time=text(root,"",13,false);
++        time.setPadding(0,0,0,dp(4));
++        time.setGravity(Gravity.CENTER);
++        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
++            public void onStartTrackingTouch(SeekBar b) {begin();}
++            public void onStopTrackingTouch(SeekBar b) {finish(b.getProgress());}
++            public void onProgressChanged(SeekBar b,int n,boolean user) {
++                if (!user) return;
++                time.setText(stamp(length*n/10000)+"  /  "+stamp(length));
++                if (!dragging) {begin(); finish(n);}
++            }
++        });
++        note=text(root,"",14,false);
++        if (local) {
++            LinearLayout controls=line(root);
++            pause=button(controls,"Lire",true,this::toggle);
++            button(controls,"Suivant",false,()->next(player.active));
++            button(root,"Importer des fichiers audio",false,()->OfflineLibrary.choose(host));
++            text(root,"Android copie les fichiers choisis ici, même depuis ton espace cloud. 20 fichiers par import, 256 Mo par fichier. Fermer ce panneau arrête la lecture locale.",13,false);
++        } else {
++            if (Extensions.isOn(c,Extensions.SHUFFLE_PLUS)) {
++                text(root,"Relancer la liste en cours",16,true);
++                LinearLayout modes=line(root);
++                button(modes,"Dans l’ordre",false,()->order(false));
++                button(modes,"Aléatoire",false,()->order(true));
++                text(root,"Repart du début de l’album ou de la playlist.",13,false);
++            } else {
++                button(root,"Activer Shuffle+",false,()->{Extensions.setOn(c,Extensions.SHUFFLE_PLUS,true);draw(false);});
++            }
++            if (!Extensions.isOn(c,PlayNext.ID))
++                button(root,"Activer le menu des titres",false,()->{Extensions.setOn(c,PlayNext.ID,true);draw(false);});
++        }
++        rows=SpotifyStyle.column(c);
++        root.addView(rows,new LinearLayout.LayoutParams(-1,-2));
++        list=read(c,local);
++        render();
++        update();
++    }
++    private static String stamp(long ms) {
++        long seconds=Math.max(0,ms/1000);
++        return String.format(Locale.ROOT,"%d:%02d",seconds/60,seconds%60);
++    }
++    private void update() {
++        if (dragging || bar==null) return;
++        long pos;
++        boolean allowed;
++        if (local) {
++            title.setText(index(player.active)<0?"Ma musique":list.get(index(player.active)).name);
++            length=player.length();
++            pos=player.position();
++            allowed=length>0;
++            pause.setText(player.playing()?"Pause":player.active!=null?"Reprendre":"Lire");
++            note.setText(allowed?"Lecture locale · déplace le curseur pour avancer.":"Choisis un fichier ou lance ta liste.");
++        } else {
++            Esperanto.PlayerState s=PlayerBridge.lastState();
++            boolean current=s!=null && s.trackUri!=null && !s.advertisement;
++            length=current?Math.max(0,s.duration):0;
++            pos=current?Math.max(0,s.positionAt(System.currentTimeMillis())):0;
++            allowed=length>0 && s.noSeeking.isEmpty();
++            title.setText(!current?"Lecture Spotify":s.title!=null?s.title:"Titre en cours");
++            note.setText(!current?"Lance un titre dans Spotify pour utiliser la barre.":allowed?
++                    "Touche la barre ou déplace le curseur.":"Spotify ne permet pas de se déplacer dans ce titre pour le moment.");
++        }
++        bar.setEnabled(allowed);
++        bar.setAlpha(allowed?1f:.42f);
++        pos=Math.min(length,pos);
++        time.setText(stamp(pos)+"  /  "+stamp(length));
++        bar.setProgress(length>0?(int)(pos*10000/length):0);
++    }
++    private void begin() {
++        dragging=true;
++        Esperanto.PlayerState s=PlayerBridge.lastState();
++        dragId=local?player.active:s==null?null:s.trackUri;
++        dragPlayback=local||s==null?null:s.playbackId;
++    }
++    private void finish(int n) {
++        dragging=false;
++        if (dragId==null || length<=0) return;
++        long ms=Math.min(length-1,length*n/10000);
++        if (local) {
++            if (dragId.equals(player.active)) player.seek((int)ms);
++            return;
++        }
++        Esperanto.PlayerState state=PlayerBridge.lastState();
++        if (state==null || state.advertisement || !dragId.equals(state.trackUri)
++                || !Arrays.equals(dragPlayback,state.playbackId)) { update(); return; }
++        String refused=PlayerCommand.seek(state,ms,PlayerCommand.answer(()->{},
++                why->main.post(()->tell("Spotify a refusé le déplacement."))));
++        if (refused!=null) tell("Déplacement indisponible sur ce titre.");
++    }
++    private void order(boolean random) {
++        Esperanto.PlayerState s=PlayerBridge.lastState();
++        if (s==null || s.contextUri==null || s.advertisement) {
++            tell("Lance d’abord un album ou une playlist dans Spotify.");
++            return;
++        }
++        if (random) ShufflePlus.shuffle(c,s.contextUri);
++        else ShufflePlus.ordered(c,s.contextUri);
++    }
++
++    private void render() {
++        rows.removeAllViews();
++        text(rows,(local?"Mes fichiers":"Ma file")+"  ·  "+list.size(),18,true);
++        if (!local) {
++            text(rows,"Sur un titre, ouvre ⋯ → Spicetify → Ajouter à ma file. Organise tes titres ici avant de les envoyer.",14,false);
++            button(rows,"Copier la suite depuis Spotify",false,this::copyUpcoming);
++        }
++        if (!list.isEmpty()) {
++            if (list.size()>1) button(rows,original==null?"Mélanger la liste":"Rétablir l’ordre",false,()->{
++                if (original==null) {
++                    original=new ArrayList<>(list);
++                    Collections.shuffle(list,ShufflePlus.RANDOM);
++                    if (list.equals(original)) Collections.rotate(list,1);
++                } else {list=original;original=null;}
++                persist();
++            });
++            if (!local) {
++                button(rows,sending?"Envoi…":"Écouter après le titre en cours",true,this::send);
++                text(rows,"Ajoute les titres en tête de la file Spotify. Les titres déjà présents peuvent donc passer deux fois.",13,false);
++            }
++            for (int i=0;i<list.size();i++) {
++                final int at=i;
++                Item item=list.get(i);
++                TextView name=text(rows,(i+1)+".  "+item.name,15,true);
++                if (local) name.setOnClickListener(v->player.play(item.id));
++                LinearLayout actions=line(rows);
++                if (local) button(actions,"Lire",false,()->player.play(item.id));
++                if (at>0) button(actions,"↑",false,()->move(at,-1)).setContentDescription("Monter "+item.name);
++                if (at+1<list.size()) button(actions,"↓",false,()->move(at,1)).setContentDescription("Descendre "+item.name);
++                button(actions,"Retirer",false,()->remove(at,item)).setContentDescription("Retirer "+item.name);
++            }
++            if (!local) button(rows,"Vider ma sélection",false,()->new AlertDialog.Builder(c)
++                    .setMessage("Vider la sélection locale ? La file Spotify restera intacte.")
++                    .setNegativeButton("Annuler",null).setPositiveButton("Vider",(d,n)->{
++                        list.clear();original=null;persist();
++                    }).show());
++        }
++        if (!local) {
++            text(rows,"Téléchargements Spotify",16,true);
++            text(rows,"Avec Premium, ouvre un album ou une playlist puis touche Télécharger. Pour un seul titre, ajoute-le à une playlist à télécharger. Sans abonnement, seuls les podcasts sont téléchargeables.",14,false);
++            button(rows,"Ouvrir mes fichiers hors connexion",false,()->draw(true));
++        } else if (list.isEmpty()) text(rows,"Tes copies apparaîtront ici. Retirer un fichier ne supprime jamais l’original.",14,false);
++    }
++    private void persist() {
++        save(c,local,list);
++        render();
++        update();
++    }
++    private void move(int i,int delta) {
++        Collections.swap(list,i,i+delta);
++        original=null;
++        persist();
++    }
++    private void remove(int i,Item item) {
++        if (!local) {
++            list.remove(i);
++            original=null;
++            persist();
++            return;
++        }
++        new AlertDialog.Builder(c).setTitle("Retirer cette copie ?")
++                .setMessage(item.name+"\nL’original reste sur ton appareil ou dans ton espace cloud.")
++                .setNegativeButton("Annuler",null).setPositiveButton("Retirer",(d,n)->{
++                    int at=index(item.id);
++                    if (!local || at<0) return;
++                    if (item.id.equals(player.active)) player.stop();
++                    java.io.File file=OfflineLibrary.file(c,item.id);
++                    if (file.exists() && !file.delete()) {tell("Impossible de retirer la copie.");return;}
++                    list.remove(at);original=null;persist();
++                }).show();
++    }
++    private int index(String id) {
++        for (int i=0;i<list.size();i++) if (list.get(i).id.equals(id)) return i;
++        return -1;
++    }
++    private void toggle() {
++        if (player.active==null) next(null);
++        else player.toggle();
++    }
++    private void next(String id) {
++        int i=index(id)+1;
++        if (i<list.size()) player.play(list.get(i).id);
++        else {
++            player.stop();
++            update();
++            tell(list.isEmpty()?"Importe d’abord un fichier audio.":"Fin de la liste.");
++        }
++    }
++
++    private void copyUpcoming() {
++        Esperanto.PlayerState s=PlayerBridge.lastState();
++        if (s==null || s.trackUri==null || !s.noQueueView.isEmpty() || s.advertisement) {
++            tell("La file n’est pas accessible pour cette lecture.");
++            return;
++        }
++        PlayerBridge.Result result=RandomSong.step(body->{
++            Esperanto.PlayerState now=Esperanto.parseState(body);
++            List<Item> copy=new ArrayList<>();
++            if (now.noQueueView.isEmpty() && !now.advertisement && s.trackUri.equals(now.trackUri)) {
++                for (Esperanto.QueuedTrack t:now.next) {
++                    if ("spotify:delimiter".equals(t.uri)) break;
++                    if (!song(t.uri)) continue;
++                    String name=t.title;
++                    if (name==null || name.isEmpty()) name=ExtensionMenus.label(t.uri)[0];
++                    if ("Unnamed song".equals(name)) name="Titre "+(copy.size()+1)+" · "+t.uri.substring(t.uri.lastIndexOf(':')+1);
++                    copy.add(new Item(t.uri,name));
++                    if (copy.size()==MAX) break;
++                }
++            }
++            main.post(()->{
++                if (!attached || local) return;
++                if (copy.isEmpty()) {tell("Aucun titre disponible à copier.");return;}
++                new AlertDialog.Builder(c).setTitle("Copier "+copy.size()+" titres ?")
++                        .setMessage("La copie remplace ta sélection ici. Elle ne modifie pas la file Spotify.")
++                        .setNegativeButton("Annuler",null).setPositiveButton("Copier",(d,n)->{
++                            list=copy;original=null;persist();
++                        }).show();
++            });
++        },(reason,error)->main.post(()->tell("Spotify n’a pas transmis sa file.")));
++        PlayerBridge.post(()->PlayerBridge.first(Esperanto.CONTEXT_PLAYER,"GetState",Esperanto.getState(MAX),result));
++    }
++    private void sent(boolean ok) {
++        main.post(()->{
++            sending=false;
++            if (!attached) return;
++            if (!local) render();
++            tell(ok?"Sélection envoyée en tête de la file.":"Spotify a refusé la modification de la file.");
++        });
++    }
++    private void send() {
++        if (sending || list.isEmpty()) return;
++        Esperanto.PlayerState s=PlayerBridge.lastState();
++        if (s==null || s.trackUri==null || s.advertisement) {tell("Lance d’abord un titre dans Spotify.");return;}
++        List<String> uris=new ArrayList<>();
++        for (Item item:list) uris.add(item.id);
++        sending=true;
++        render();
++        String why=PlayerCommand.playNext(s,uris,PlayerCommand.answer(()->sent(true),reason->sent(false)));
++        if (why!=null) sent(false);
++    }
++}
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ShufflePlus.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ShufflePlus.java
+index 0446be3ec0b3adb6861f397442f9698807f5a0db..0f8ca10e7bd5d4bfcd3fc6fbe413d3003775e5d6 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ShufflePlus.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/extensions/ShufflePlus.java
+@@ -36,6 +36,12 @@ public final class ShufflePlus {
+ 
+     private ShufflePlus() {}
+ 
++    // Same playlist and player service as Shuffle+, preserving the source order.
++    static void ordered(Context context, String uri) {
++        shuffle(context, uri, RandomSong.LOADING_RETRY_MILLIS, RANDOM, Extensions.SHUFFLE_PLUS,
++                "Lecture dans l’ordre", (uris, random) -> {});
++    }
++
+     static void register() {
+         Extensions.onSwitch(Extensions.SHUFFLE_PLUS, ShufflePlus::onSwitch);
+     }
+@@ -189,11 +195,11 @@ public final class ShufflePlus {
+             call(Esperanto.CONTEXT_PLAYER, "Play", Esperanto.playOrder(contextUri, uris), body -> {
+                 int error = Esperanto.parseResult(body);
+                 if (error == Esperanto.FORBIDDEN) {
+-                    RandomSong.tell(context, id, "Spotify refused " + title + " (free accounts can't choose the order)");
++                    RandomSong.tell(context, id, "Spotify a refusé le changement d’ordre pour cette lecture.");
+                 } else if (error != Esperanto.OK) {
+                     throw new IOException("Spotify answered error " + error);
+                 } else {
+-                    Extensions.status(id, "Shuffled " + uris.size() + " songs");
++                    Extensions.status(id, title + " · " + uris.size() + " titres");
+                 }
+             });
+         }
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpicetifySettingsScreen.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpicetifySettingsScreen.java
+index 2d475e02066563e76ff3221ebe7346d00b2ceee9..db59d6d73c3a948a756b163609895c4c0df40dca 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpicetifySettingsScreen.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpicetifySettingsScreen.java
+@@ -13,6 +13,7 @@ import android.text.TextUtils;
+ import android.widget.LinearLayout;
+ import android.widget.TextView;
+ import app.spicetify.extension.spotify.extensions.Extensions;
++import app.spicetify.extension.spotify.extensions.PlaybackPanel;
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+@@ -69,7 +70,10 @@ public final class SpicetifySettingsScreen extends ContextThemeWrapper {
+         dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
+         content = SpotifyStyle.column(this);
+         String title;
+-        if (PAGE_ADS.equals(page)) {
++        if ("lecture".equals(page)) {
++            title = "Lecture et file";
++            new PlaybackPanel(activity, content);
++        } else if (PAGE_ADS.equals(page)) {
+             title = "Ads";
+             buildAds(content);
+         } else if (PAGE_HOME.equals(page)) {
+@@ -174,6 +178,10 @@ public final class SpicetifySettingsScreen extends ContextThemeWrapper {
+     private void buildRoot(LinearLayout content) {
+         content.setPadding(0, SpotifyStyle.dp(this, 8), 0, 0);
+         boolean any = false;
++        if (InstalledPatches.extensions()) {
++            any |= category(content, "encore_icon_play_24", "Lecture et file",
++                    List.of("Ordre, aléatoire et hors-ligne"), "lecture");
++        }
+         List<String> ads = new ArrayList<>();
+         if (InstalledPatches.hideBrandAds()) ads.add("Home and Browse");
+         if (InstalledPatches.hidePlayerAdCards()) ads.add("Now Playing");
+diff --git a/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpotifyStyle.java b/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpotifyStyle.java
+index 0fd03e70484790210a2f6c36ff4b55376b47e791..889fcd76938917a4778ae0b9377c01a93d80de0f 100644
+--- a/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpotifyStyle.java
++++ b/extensions/extension/src/main/java/app/spicetify/extension/spotify/settings/SpotifyStyle.java
+@@ -43,17 +43,17 @@ public final class SpotifyStyle {
+     private SpotifyStyle() {}
+ 
+     /** The in-app theme background, or Spotify's own when none is chosen. */
+-    static int background() {
++    public static int background() {
+         return ThemeRuntime.color("main", Color.rgb(18, 18, 18));
+     }
+ 
+     /** The in-app theme accent, or Spotify's green when none is chosen. */
+-    static int accent() {
++    public static int accent() {
+         return ThemeRuntime.color("button", Color.rgb(30, 215, 96));
+     }
+ 
+     /** Header bars and other top surfaces: the theme's card color, or Spotify's own. */
+-    static int surface() {
++    public static int surface() {
+         return ThemeRuntime.color("card", Color.rgb(40, 40, 40));
+     }
+ 
+@@ -69,7 +69,7 @@ public final class SpotifyStyle {
+     }
+ 
+     /** Black or white, whichever reads better on the given colour. */
+-    static int onColor(int color) {
++    public static int onColor(int color) {
+         double luminance = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255;
+         return luminance > 0.5 ? Color.BLACK : Color.WHITE;
+     }
